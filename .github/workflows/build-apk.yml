@@ -1,0 +1,37 @@
+name: Build baseline APK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          df -h .
+      - name: Assemble Afat debug APK
+        run: bash gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon
+      - name: Verify APK
+        run: |
+          for apk in TMessagesProj_App/build/outputs/apk/afat/debug/*.apk; do
+            unzip -tq "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:'
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+            sha256sum "$apk"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: afat-debug
+          path: TMessagesProj_App/build/outputs/apk/afat/debug/*.apk
+          if-no-files-found: error
+          retention-days: 3
